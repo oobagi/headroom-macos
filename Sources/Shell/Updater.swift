@@ -18,15 +18,16 @@ struct Release: Decodable {
             assets.contains { $0.name == archive && $0.digest != nil }
     }
 
-    static func latest(refresh: Bool = false) async throws -> Release {
+    static func latest() async throws -> Release {
         let url = URL(string: "https://api.github.com/repos/\(App.repository)/releases/latest")!
-        return try JSONDecoder().decode(Release.self, from: await fetch(url, refresh: refresh))
+        return try JSONDecoder().decode(Release.self, from: await fetch(url))
     }
 
-    private static func fetch(_ url: URL, refresh: Bool = false) async throws -> Data {
-        var request = URLRequest(url: url)
-        if refresh { request.cachePolicy = .reloadIgnoringLocalCacheData }
-        let (data, response) = try await URLSession.shared.data(for: request)
+    /// A session of its own, so that one request a day doesn't keep a cache in memory and on disk.
+    private static func fetch(_ url: URL) async throws -> Data {
+        let session = URLSession(configuration: .ephemeral)
+        defer { session.finishTasksAndInvalidate() }
+        let (data, response) = try await session.data(from: url)
         guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
         return data
     }
@@ -86,11 +87,11 @@ final class Updater: ObservableObject {
 
     private(set) var checking = false
 
-    func check(manual: Bool = false) async throws {
+    func check() async throws {
         guard !checking, !installing else { return }
         checking = true
         defer { checking = false }
-        let latest = try await Release.latest(refresh: manual)
+        let latest = try await Release.latest()
         guard !installing else { return }
         release = latest.isNewer(than: App.version) ? latest : nil
         failed = false

@@ -38,7 +38,7 @@ enum Icons {
 
     static func image(_ bundle: String) -> NSImage {
         if let image = images[bundle] { return image }
-        let image = NSWorkspace.shared.icon(forFile: bundle)
+        let image = NSWorkspace.shared.icon(forFile: bundle).thumbnail
         images[bundle] = image
         return image
     }

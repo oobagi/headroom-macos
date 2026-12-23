@@ -96,7 +96,6 @@ struct CPUView: View {
                 }
             }
             .frame(height: 70, alignment: .top)
-            .animation(.smooth(duration: 0.4), value: busiest.map(\.cpu))
         }
         .font(.label)
         .frame(maxWidth: .infinity)
@@ -113,16 +112,15 @@ struct DiskView: View {
 
     @AppStorage(HeadroomKey.lowDisk) private var lowDisk = 20.0
     @Environment(\.accent) private var accent
-    private let columns = 12, rows = 4
     private var swapDecimal: Double { swapGB * bytesPerGB / 1e9 }
     private var swapColor: Color { Color(nsColor: level.color) }
     private var low: Bool { disk.free < lowDisk }
 
     var body: some View {
-        let cell = max(1, disk.total) / Double(columns * rows)
+        let cell = max(1, disk.total) / Double(Squares.count)
         let free = Int((disk.free / cell).rounded())
         let swap = swapDecimal < 0.5 ? 0 : max(1, Int((swapDecimal / cell).rounded()))
-        let used = columns * rows - free - swap
+        let used = max(0, Squares.count - free - swap)
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 5) {
                 Text("Disk").foregroundStyle(.secondary)
@@ -130,17 +128,10 @@ struct DiskView: View {
                 if low { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Color(nsColor: .critical)) }
                 Text(String(format: "%.0f GB free", disk.free)).font(.value)
             }
-            Canvas { context, size in
-                let gap = 2.0
-                let width = (size.width - gap * Double(columns - 1)) / Double(columns)
-                let height = (size.height - gap * Double(rows - 1)) / Double(rows)
-                for index in 0..<(columns * rows) {
-                    // Fills column by column, left to right.
-                    let column = index / rows, row = index % rows
-                    let rect = CGRect(x: Double(column) * (width + gap), y: Double(row) * (height + gap), width: width, height: height)
-                    let color = index < used ? Color.primary.opacity(0.3) : index < used + swap ? swapColor : accent.opacity(0.18)
-                    context.fill(Path(roundedRect: rect, cornerRadius: 2), with: .color(color))
-                }
+            ZStack {
+                Squares(range: 0..<used).fill(.primary.opacity(0.3))
+                Squares(range: used..<used + swap).fill(swapColor)
+                Squares(range: used + swap..<Squares.count).fill(accent.opacity(0.18))
             }
             .frame(height: 46)
             HStack(spacing: 5) {
@@ -153,5 +144,22 @@ struct DiskView: View {
         }
         .font(.label)
         .frame(maxWidth: .infinity)
+    }
+}
+
+/// Some of a grid of small squares, which fills column by column.
+private struct Squares: Shape {
+    static let columns = 12, rows = 4, count = columns * rows
+    var range: Range<Int>
+
+    func path(in rect: CGRect) -> Path {
+        let gap = 2.0
+        let width = (rect.width + gap) / Double(Self.columns), height = (rect.height + gap) / Double(Self.rows)
+        return Path { path in
+            for index in range {
+                let square = CGRect(x: Double(index / Self.rows) * width, y: Double(index % Self.rows) * height, width: width - gap, height: height - gap)
+                path.addRoundedRect(in: square, cornerSize: CGSize(width: 2, height: 2))
+            }
+        }
     }
 }

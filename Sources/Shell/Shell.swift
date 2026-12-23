@@ -9,7 +9,7 @@ class Shell: NSObject, NSApplicationDelegate {
     let updater = Updater()
     let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     let panel = Panel()
-    private lazy var settings = SettingsWindow(shell: self)
+    private var settings: SettingsWindow?
     private var observers: Set<AnyCancellable> = []
 
     // MARK: What each app fills in
@@ -43,7 +43,10 @@ class Shell: NSObject, NSApplicationDelegate {
         button.setAccessibilityLabel(App.name)
         start()
         panel.onClose = { [weak self] in self?.didClose() }
-        panel.setContent(Themed(rebuilds: true) { content }.environment(\.shell, self))
+        panel.makeContent = { [weak self] in
+            guard let self else { return AnyView(EmptyView()) }
+            return AnyView(Themed(rebuilds: true) { self.content }.environment(\.shell, self))
+        }
         Hotkey.shared.action = { [weak self] in self?.togglePanel() }
         settingsChanged()
         updater.$release.dropFirst().receive(on: RunLoop.main).sink { [weak self] _ in self?.updateItem() }.store(in: &observers)
@@ -53,7 +56,7 @@ class Shell: NSObject, NSApplicationDelegate {
 
     private func settingsChanged() {
         panel.appearance = Look.appearance
-        settings.window?.appearance = Look.appearance
+        settings?.window?.appearance = Look.appearance
         Hotkey.shared.register(Shortcut.saved)
         updateItem()
     }
@@ -110,14 +113,15 @@ class Shell: NSObject, NSApplicationDelegate {
 
     @objc func openSettings() {
         panel.orderOut(nil)
-        settings.show()
+        if settings == nil { settings = SettingsWindow(shell: self) { [weak self] in self?.settings = nil } }
+        settings?.show()
     }
 
     @objc func checkUpdates() {
         panel.orderOut(nil)
         Task {
             do {
-                try await updater.check(manual: true)
+                try await updater.check()
                 if let release = updater.release {
                     let alert = NSAlert()
                     alert.messageText = "\(App.name) \(release.version) is available"

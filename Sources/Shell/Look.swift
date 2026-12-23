@@ -65,6 +65,23 @@ extension EnvironmentValues {
     }
 }
 
+extension NSImage {
+    /// A copy just big enough to show at 32 points. Full app icons are many times larger.
+    var thumbnail: NSImage {
+        let size = NSSize(width: 32, height: 32)
+        guard let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 64, pixelsHigh: 64, bitsPerSample: 8, samplesPerPixel: 4,
+                                            hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { return self }
+        bitmap.size = size
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: bitmap)
+        draw(in: NSRect(origin: .zero, size: size))
+        NSGraphicsContext.restoreGraphicsState()
+        let image = NSImage(size: size)
+        image.addRepresentation(bitmap)
+        return image
+    }
+}
+
 extension Font {
     static let label = Font.system(size: 12, weight: .medium)
     static let value = Font.system(size: 12, weight: .semibold).monospacedDigit()

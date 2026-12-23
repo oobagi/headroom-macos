@@ -1,8 +1,11 @@
 import SwiftUI
 
 /// A borderless window that sits flush under the menu bar, with the same surface as a system menu.
+/// Its content exists only while it is open, so a closed panel never redraws.
 final class Panel: NSPanel {
+    var makeContent: () -> AnyView = { AnyView(EmptyView()) }
     var onClose: () -> Void = {}
+    private var host: NSView?
     private weak var button: NSStatusBarButton?
     private let backdrop = NSVisualEffectView()
 
@@ -40,19 +43,27 @@ final class Panel: NSPanel {
         return image
     }
 
-    func setContent(_ content: some View) {
-        let sized = content.fixedSize()
+    private func addContent() -> NSView {
+        let sized = makeContent().fixedSize()
             .onGeometryChange(for: CGSize.self, of: { $0.size }) { [weak self] size in self?.resize(to: size) }
         let host = NSHostingView(rootView: sized)
         host.autoresizingMask = [.width, .height]
         host.frame = backdrop.bounds
         backdrop.addSubview(host)
+        self.host = host
+        return host
+    }
+
+    private func removeContent() {
+        guard !isVisible else { return }
+        host?.removeFromSuperview()
+        host = nil
     }
 
     override var canBecomeKey: Bool { true }
 
     func show(below button: NSStatusBarButton) {
-        guard let host = backdrop.subviews.first else { return }
+        let host = host ?? addContent()
         self.button = button
         resize(to: host.fittingSize)
         makeKeyAndOrderFront(nil)
@@ -77,7 +88,10 @@ final class Panel: NSPanel {
         button = nil
         let wasVisible = isVisible
         super.orderOut(sender)
-        if wasVisible { onClose() }
+        guard wasVisible else { return }
+        onClose()
+        // Later, because the click that closed the panel may still be running inside it.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.removeContent() }
     }
 
     override func resignKey() {
