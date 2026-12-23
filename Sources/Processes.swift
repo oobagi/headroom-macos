@@ -32,7 +32,6 @@ struct Group: Identifiable, Equatable {
 /// Lists running processes and sorts them into groups. Used from one background queue only.
 final class ProcessScanner: @unchecked Sendable {
     private struct Info {
-        var path: String
         var group: String
         var kind: Group.Kind
         var bundle: String?
@@ -126,27 +125,27 @@ final class ProcessScanner: @unchecked Sendable {
         let name = (path as NSString).lastPathComponent
 
         if let device = simulator(for: pid, path: path) {
-            return Info(path: path, group: "Simulators", kind: .simulators, bundle: deviceHub, part: device.name,
+            return Info(group: "Simulators", kind: .simulators, bundle: deviceHub, part: device.name,
                         stop: device.udid.map(Stop.simulator))
         }
         if name == "com.apple.Virtualization.VirtualMachine" || ["limactl", "colima", "docker"].contains(name) {
-            return Info(path: path, group: "Docker", kind: .docker, part: "Virtual machine")
+            return Info(group: "Docker", kind: .docker, part: "Virtual machine")
         }
         if name.hasPrefix("qemu-system") {
             let args = arguments(of: pid)
             let avd = args.firstIndex(of: "-avd").flatMap { args.indices.contains($0 + 1) ? args[$0 + 1] : nil }
                 ?? args.first { $0.hasPrefix("@") }.map { String($0.dropFirst()) }
-            return Info(path: path, group: "Android Emulator", kind: .emulator, bundle: existing("/Applications/Android Studio.app"),
+            return Info(group: "Android Emulator", kind: .emulator, bundle: existing("/Applications/Android Studio.app"),
                         part: avd?.replacingOccurrences(of: "_", with: " ") ?? "Emulator", stop: .emulator(pid))
         }
         if path.contains("/claude/versions/") || name == "claude" {
-            return Info(path: path, group: "Claude Code", kind: .tool, bundle: existing("/Applications/Claude.app"), part: project(of: pid))
+            return Info(group: "Claude Code", kind: .tool, bundle: existing("/Applications/Claude.app"), part: project(of: pid))
         }
         if name == "codex" {
-            return Info(path: path, group: "Codex", kind: .tool, bundle: existing("/Applications/ChatGPT.app"), part: project(of: pid))
+            return Info(group: "Codex", kind: .tool, bundle: existing("/Applications/ChatGPT.app"), part: project(of: pid))
         }
         if name.lowercased().hasPrefix("python"), !path.contains("/Blender.app/") {
-            return Info(path: path, group: "Python", kind: .tool, part: project(of: pid))
+            return Info(group: "Python", kind: .tool, part: project(of: pid))
         }
         // Web pages run in shared system processes; count them under the app that opened them.
         let owner = path.contains("com.apple.WebKit") ? responsible.map { self.path(of: $0(pid)) } ?? path : path
@@ -154,13 +153,13 @@ final class ProcessScanner: @unchecked Sendable {
             let app = ((bundle as NSString).lastPathComponent as NSString).deletingPathExtension
             // "Google Chrome" is shown as "Chrome", and "Code (Nightly)" as "Code".
             let short = app.replacingOccurrences(of: "Google ", with: "").replacingOccurrences(of: #" \(.*\)$"#, with: "", options: .regularExpression)
-            return Info(path: path, group: short, kind: .app, bundle: bundle, part: label(name, app: app))
+            return Info(group: short, kind: .app, bundle: bundle, part: label(name, app: app))
         }
         if ["/System/", "/usr/libexec/", "/usr/sbin/", "/sbin/", "/Library/Apple/"].contains(where: path.hasPrefix) || path.isEmpty {
-            return Info(path: path, group: "macOS", kind: .system, part: path.isEmpty ? "System services" : name)
+            return Info(group: "macOS", kind: .system, part: path.isEmpty ? "System services" : name)
         }
         let tools = ["node": "Node", "java": "Java", "bun": "Bun", "deno": "Deno", "ruby": "Ruby", "dotnet": ".NET"]
-        return Info(path: path, group: tools[name] ?? name, kind: .tool, part: project(of: pid))
+        return Info(group: tools[name] ?? name, kind: .tool, part: project(of: pid))
     }
 
     private let deviceHub = "/Applications/Xcode.app/Contents/Applications/DeviceHub.app"

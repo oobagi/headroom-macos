@@ -1,8 +1,11 @@
 import SwiftUI
 
+/// Built when it opens and let go when it closes.
 @MainActor
-final class SettingsWindow: NSWindowController {
-    convenience init(shell: Shell) {
+final class SettingsWindow: NSWindowController, NSWindowDelegate {
+    private var onClose: () -> Void = {}
+
+    convenience init(shell: Shell, onClose: @escaping () -> Void) {
         let tabs = NSTabViewController()
         tabs.tabStyle = .toolbar
         func add(_ title: String, _ symbol: String, _ content: some View) {
@@ -25,7 +28,11 @@ final class SettingsWindow: NSWindowController {
         window.isReleasedWhenClosed = false
         window.appearance = Look.appearance
         self.init(window: window)
+        self.onClose = onClose
+        window.delegate = self
     }
+
+    func windowWillClose(_ notification: Notification) { DispatchQueue.main.async { [onClose] in onClose() } }
 
     func show() {
         guard let window else { return }

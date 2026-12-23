@@ -88,7 +88,6 @@ struct MemoryMap: View {
                             .transition(.opacity)
                     }
                 }
-                .animation(.smooth(duration: 0.35), value: tiles.map(\.bytes))
             }
             .frame(height: 238)
             .padding(-1)

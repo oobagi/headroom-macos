@@ -8,31 +8,29 @@ struct SwapChart: View {
     private var top: Double { max(Level.criticalGB * 1.2, (series.points.map(\.swap).max() ?? 0) * 1.12) }
 
     var body: some View {
-        VStack(spacing: 8) {
-            GeometryReader { box in
-                let size = box.size
-                ZStack(alignment: .topLeading) {
-                    threshold(Level.highGB, "High", size)
-                    threshold(Level.criticalGB, "Critical", size)
-                    SwapLine(series: series, top: top, closed: true).fill(zones(opacity: 0.24))
-                    SwapLine(series: series, top: top, closed: false).stroke(zones(opacity: 1), style: .init(lineWidth: 2, lineCap: .round, lineJoin: .round))
-                    if let point = hover ?? series.points.last {
-                        let x = series.x(point.time) * size.width
-                        if hover != nil {
-                            Rectangle().fill(.primary.opacity(0.35)).frame(width: 1, height: size.height).offset(x: x - 0.5)
-                        }
-                        Circle().fill(Color(nsColor: Level(swapGB: point.swap).color))
-                            .frame(width: 9, height: 9)
-                            .position(x: x, y: size.height * (1 - point.swap / top))
+        GeometryReader { box in
+            let size = box.size
+            ZStack(alignment: .topLeading) {
+                threshold(Level.highGB, "High", size)
+                threshold(Level.criticalGB, "Critical", size)
+                SwapLine(series: series, top: top, closed: true).fill(zones(opacity: 0.24))
+                SwapLine(series: series, top: top, closed: false).stroke(zones(opacity: 1), style: .init(lineWidth: 2, lineCap: .round, lineJoin: .round))
+                if let point = hover ?? series.points.last {
+                    let x = series.x(point.time) * size.width
+                    if hover != nil {
+                        Rectangle().fill(.primary.opacity(0.35)).frame(width: 1, height: size.height).offset(x: x - 0.5)
                     }
-                }
-                .contentShape(Rectangle())
-                .onContinuousHover { phase in
-                    if case .active(let at) = phase { hover = series.nearest(at.x / size.width) } else { hover = nil }
+                    Circle().fill(Color(nsColor: Level(swapGB: point.swap).color))
+                        .frame(width: 9, height: 9)
+                        .position(x: x, y: size.height * (1 - point.swap / top))
                 }
             }
-            .frame(height: 128)
+            .contentShape(Rectangle())
+            .onContinuousHover { phase in
+                if case .active(let at) = phase { hover = series.nearest(at.x / size.width) } else { hover = nil }
+            }
         }
+        .frame(height: 128)
     }
 
     private func zones(opacity: Double) -> LinearGradient {
@@ -97,24 +95,38 @@ struct PressureStrip: View {
     var hover: Sample?
 
     var body: some View {
-        Canvas { context, size in
-            for run in series.runs {
-                var start = 0
-                for i in run.indices where i == run.count - 1 || run[i + 1].pressure != run[i].pressure {
-                    let from = series.x(run[start].time) * size.width
-                    let to = series.x(i == run.count - 1 ? run[i].time : run[i + 1].time) * size.width
-                    let gap = i == run.count - 1 ? 0.0 : 2.0
-                    let rect = CGRect(x: from, y: 0, width: max(3, to - from - gap), height: size.height)
-                    context.fill(Path(roundedRect: rect, cornerRadius: 2), with: .color(run[i].pressure.color))
-                    start = i + 1
-                }
-            }
+        ZStack {
+            ForEach([Pressure.normal, .warning, .critical], id: \.self) { PressureBlocks(series: series, pressure: $0).fill($0.color) }
             if let hover {
-                let x = series.x(hover.time) * size.width
-                context.fill(Path(CGRect(x: x - 0.5, y: 0, width: 1, height: size.height)), with: .color(.primary.opacity(0.35)))
+                GeometryReader { box in
+                    Rectangle().fill(.primary.opacity(0.35)).frame(width: 1).offset(x: series.x(hover.time) * box.size.width - 0.5)
+                }
             }
         }
         .frame(height: 8)
+    }
+}
+
+/// One block for each stretch of time spent at a pressure. Shapes, because a Canvas takes over 100 MB of graphics memory.
+private struct PressureBlocks: Shape {
+    var series: Series
+    var pressure: Pressure
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        for run in series.runs {
+            var start = 0
+            for i in run.indices where i == run.count - 1 || run[i + 1].pressure != run[i].pressure {
+                let isLast = i == run.count - 1
+                let from = series.x(run[start].time) * rect.width
+                let to = series.x(run[isLast ? i : i + 1].time) * rect.width - (isLast ? 0 : 2)
+                if run[i].pressure == pressure {
+                    path.addRoundedRect(in: CGRect(x: from, y: 0, width: max(3, to - from), height: rect.height), cornerSize: CGSize(width: 2, height: 2))
+                }
+                start = i + 1
+            }
+        }
+        return path
     }
 }
 

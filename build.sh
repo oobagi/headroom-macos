@@ -26,7 +26,7 @@ for arch in "${archs[@]}"; do
         clang -target "$target" -O2 -fobjc-arc -c Sources/Audio.m -o "$stage/Audio-$arch.o"
         extra=(-import-objc-header Sources/Audio.h "$stage/Audio-$arch.o" -framework CoreAudio)
     fi
-    swiftc -target "$target" -swift-version 5 -parse-as-library -O -whole-module-optimization \
+    swiftc -target "$target" -swift-version 5 -parse-as-library -Osize -whole-module-optimization \
         Sources/*.swift Sources/Shell/*.swift ${extra[@]+"${extra[@]}"} -o "$stage/$name-$arch"
     slices+=("$stage/$name-$arch")
 done
